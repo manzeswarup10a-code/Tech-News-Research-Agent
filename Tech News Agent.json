@@ -1,0 +1,243 @@
+{
+  "name": "Tech News Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 5
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -464,
+        0
+      ],
+      "id": "78c7866c-847e-4b60-a8e5-76a35de340f7",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        0
+      ],
+      "id": "0b2d0db0-f75b-473c-acb6-a042c188e9d1",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this news article and summarize it.\n\nTitle: {{ $json.title }}\nContent: {{ $json.contentSnippet }}\n\nProvide your response strictly in the following format:\nCategory: [Choose one: AI/ML, Cybersecurity, Software, or Gadgets]\nSummary: [Write a 2-sentence summary here]",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        80,
+        0
+      ],
+      "id": "3b374e41-c02a-4aaa-9011-cfa71616c138",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        80,
+        288
+      ],
+      "id": "154dfebf-0203-42a5-adc9-863f7a91c5ef",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "A9mgxCdXXdL4rpUk",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let reports = [];\nlet currentChunk = \"## 🚀 Daily Tech Research Agent Report\\n\";\ncurrentChunk += `*Generated automatically on: ${new Date().toLocaleDateString()}*\\n`;\ncurrentChunk += \"=========================================\\n\\n\";\n\n// Loop through all 20 items coming out of the AI node\nfor (const item of $input.all()) {\n  const aiText = item.json.text || item.json.output || \"\";\n  const entryText = `${aiText}\\n-----------------------------------------\\n\\n`;\n\n  // Discord limit is 2000, we use 1900 to give a safe buffer for formatting\n  if ((currentChunk + entryText).length > 1900) {\n    reports.push({ json: { textReport: currentChunk } });\n    currentChunk = entryText; // Start a new message chunk with this entry\n  } else {\n    currentChunk += entryText;\n  }\n}\n\n// Push the final remaining chunk\nif (currentChunk.trim().length > 0) {\n  reports.push({ json: { textReport: currentChunk } });\n}\n\nreturn reports;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        240
+      ],
+      "id": "689c2f84-90e9-4a18-87fb-917ba33034ab",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        816,
+        0
+      ],
+      "id": "79df7dcc-f464-4173-a3b5-669d5d241081",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        16
+      ],
+      "id": "2aaf3c47-b2a6-4097-8d75-0b7bf1edc5e3",
+      "name": "Wait",
+      "webhookId": "0bf1cda3-1a2d-4cb1-95cf-d6af2d52f55f"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/1515630368504676433/57zBiXdVCXlq_4nRqm0vvnZ2H5BXbDZ1qlCF4owsdeS2bzaNwYIYkTzZ9R2oMHXzPOCC",
+        "sendBody": true,
+        "specifyBody": "=keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "={{ $json.textReport }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1184,
+        224
+      ],
+      "id": "95ebd4b8-6398-42b6-8c12-cf935d713e90",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3c44dbcb-3ca9-487f-8ee1-9496734745d5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d92f39412e73bc537d77f5c1f300046ad6f6b57a877402af180c8d18ebfc7cf6"
+  },
+  "nodeGroups": [],
+  "id": "v0ezk7PNWYUZ23Rg",
+  "tags": []
+}
